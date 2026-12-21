@@ -5,7 +5,7 @@ export const createStockSchema = z.object({
   distributorId: z.string().optional(),
   company: z.string().optional(),
   invoiceNumber: z.string().optional().default(""),
-  batchNumber: z.string().optional(),
+  batchNumber: z.string().trim().min(1, "Batch number is required"),
   quantity: z.number().int().positive(),
   stax: z.number().min(0).optional().default(0),
   expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),

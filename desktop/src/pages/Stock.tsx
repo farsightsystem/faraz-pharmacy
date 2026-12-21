@@ -58,6 +58,7 @@ export default function Stock() {
   const [traceBatchNumber, setTraceBatchNumber] = useState("");
   const [search, setSearch] = useState("");
   const [scanValue, setScanValue] = useState("");
+  const [batchError, setBatchError] = useState("");
   const scanRef = useRef<HTMLInputElement>(null);
   const isSavingAndNextRef = useRef(false);
   const [invoiceMode, setInvoiceMode] = useState<"recent" | "new">("recent");
@@ -250,6 +251,7 @@ export default function Stock() {
       queryClient.invalidateQueries({ queryKey: ["stock"] });
       queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["recent-stock-purchases"] });
+      setBatchError("");
 
       const prodName = products.find((p: Product) => p.id === form.productId)?.name || "Product";
 
@@ -361,6 +363,7 @@ export default function Stock() {
       queryClient.invalidateQueries({ queryKey: ["stock"] });
       queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["recent-stock-purchases"] });
+      setBatchError("");
       // Bring the just-updated entry to the top for the admin
       setSortBy("updatedAt");
       setSortOrder("desc");
@@ -391,14 +394,32 @@ export default function Stock() {
     }
   }, [open]);
 
+  function validateNewPurchase(): boolean {
+    if (!form.productId) {
+      toast.error("Please select a product");
+      return false;
+    }
+    if (!form.quantity) {
+      toast.error("Please enter the quantity");
+      return false;
+    }
+    // Batch number is mandatory when recording a new purchase
+    if (!editingId && !form.batchNumber.trim()) {
+      setBatchError("Batch number is required. Please add the batch number.");
+      toast.error("Please add the batch number");
+      return false;
+    }
+    return true;
+  }
+
   function handleSaveAndAddNext() {
-    if (!form.productId || !form.quantity) return;
+    if (!validateNewPurchase()) return;
     isSavingAndNextRef.current = true;
     createMutation.mutate();
   }
 
   function handleSaveAndClose() {
-    if (!form.productId || !form.quantity) return;
+    if (!validateNewPurchase()) return;
     isSavingAndNextRef.current = false;
     if (editingId) {
       updateMutation.mutate();
@@ -422,11 +443,6 @@ export default function Stock() {
 
     setForm((prev) => {
       const updated = { ...prev, productId, priceTierId: defaultPriceTierId };
-
-      // Pre-fill batch from last purchase if empty
-      if (!updated.batchNumber && lastPurchase?.batch_number) {
-        updated.batchNumber = lastPurchase.batch_number;
-      }
 
       // Pre-fill expiry if empty
       if (!updated.expiry && (lastPurchase?.expiry || product?.expiry)) {
@@ -466,6 +482,7 @@ export default function Stock() {
   function openAdd(prefillInvoiceNumber?: unknown) {
     setEditingId(null);
     setScanValue("");
+    setBatchError("");
 
     // Arrival date defaults to today (local date, not UTC) for new purchases
     const now = new Date();
@@ -510,6 +527,7 @@ export default function Stock() {
 
   function openEdit(entry: StockPurchase) {
     setEditingId(entry.id);
+    setBatchError("");
     setForm({
       productId: entry.product_id,
       distributorId: entry.distributor_id || "",
@@ -940,7 +958,21 @@ export default function Stock() {
                         const now = new Date();
                         const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
                         setInvoiceMode("new");
-                        setForm((prev) => ({ ...prev, invoiceNumber: "", arrivalDate: today }));
+                        setBatchError("");
+                        // A new invoice starts completely blank — only the arrival
+                        // date is pre-filled with today.
+                        setForm({
+                          productId: "",
+                          distributorId: "",
+                          invoiceNumber: "",
+                          batchNumber: "",
+                          quantity: "",
+                          stax: "",
+                          expiry: "",
+                          arrivalDate: today,
+                          priceTierId: "",
+                        });
+                        setScanValue("");
                       }}
                       className={cn(
                         "text-[11px] px-2.5 py-1 rounded-lg transition-colors cursor-pointer",
@@ -1168,9 +1200,16 @@ export default function Stock() {
                   <Label className="text-xs">Batch Number</Label>
                   <Input
                     value={form.batchNumber}
-                    onChange={(e) => setForm({ ...form, batchNumber: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, batchNumber: e.target.value });
+                      if (batchError) setBatchError("");
+                    }}
                     placeholder="e.g. B-2048 / LOT-99"
+                    className={batchError ? "border-danger focus-visible:border-danger" : ""}
                   />
+                  {batchError && (
+                    <p className="text-[11px] font-medium text-danger">{batchError}</p>
+                  )}
                 </div>
               </div>
 

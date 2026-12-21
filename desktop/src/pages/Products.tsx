@@ -817,17 +817,31 @@ export default function Products() {
       cell: (p: Product) => {
         const allPrices = (p as any).prices as
           { purchasePrice: number; salePrice: number; label?: string }[] | undefined;
+        const tiers = allPrices ?? [];
+        // Tiers arrive oldest-first; the most recently added tier is the one
+        // the admin is most likely to sell at, so it gets the primary styling.
+        const newestTier = tiers.length > 0 ? tiers[tiers.length - 1] : null;
+        const otherTiers = newestTier ? tiers.slice(0, -1) : [];
         return (
-          <div className="flex flex-col gap-0.5">
-            <span className="font-mono text-xs font-semibold text-accent">
-              {formatCurrency(p.sale_price)}
+          <div className="flex flex-col gap-1">
+            <span className="font-mono text-xs font-bold text-accent">
+              {formatCurrency(newestTier ? newestTier.salePrice : p.sale_price)}
             </span>
-            {allPrices && allPrices.length > 0 && (
+            {(newestTier || otherTiers.length > 0) && (
               <div className="flex flex-wrap gap-1">
-                {[...allPrices].reverse().map((pt, i) => (
+                {newestTier && (
+                  <span
+                    className="text-[9px] font-mono text-text-secondary bg-surface-2 px-1 rounded"
+                    title="Standard price"
+                  >
+                    Std {formatCurrency(p.sale_price)}
+                  </span>
+                )}
+                {[...otherTiers].reverse().map((pt, i) => (
                   <span
                     key={i}
                     className="text-[9px] font-mono text-text-secondary bg-surface-2 px-1 rounded"
+                    title={pt.label || "Price tier"}
                   >
                     {formatCurrency(pt.salePrice)}
                   </span>

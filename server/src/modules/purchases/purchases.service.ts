@@ -127,11 +127,8 @@ export const purchasesService = {
     }
 
     const totalValue = data.quantity * price;
-    const batchNo =
-      data.batchNumber?.trim() ||
-      (data.invoiceNumber?.trim()
-        ? `LOT-${data.invoiceNumber.trim().replace(/\s+/g, "")}`
-        : `B-${Date.now().toString().slice(-6)}`);
+    // Batch number is mandatory for new purchases — no auto-generation.
+    const batchNo = data.batchNumber.trim();
     const expiry = data.expiry || null;
 
     const stockPurchase = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
