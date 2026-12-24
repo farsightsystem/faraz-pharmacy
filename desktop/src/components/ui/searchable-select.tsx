@@ -1,6 +1,8 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { FocusScope } from "@radix-ui/react-focus-scope";
+import { Slot } from "@radix-ui/react-slot";
+import { RemoveScroll } from "react-remove-scroll";
 import { cn } from "@/lib/utils";
 
 const PANEL_GAP = 4;
@@ -105,7 +107,10 @@ export function SearchableSelect({
       if (e.key === "Escape") close();
     }
 
-    function handleViewportChange() {
+    function handleViewportChange(e: Event) {
+      // Scrolling inside the option list must not re-position the panel:
+      // the window capture listener also sees inner scroll events.
+      if (e.type === "scroll" && panelRef.current?.contains(e.target as Node)) return;
       if (triggerRef.current?.getBoundingClientRect().width) reposition();
       else close();
     }
@@ -145,79 +150,84 @@ export function SearchableSelect({
 
   const panel = (
     <FocusScope loop trapped={false}>
-      <div
-        ref={panelRef}
-        data-searchable-select-panel="true"
-        style={panelStyle ?? undefined}
-        onMouseDown={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
-        className="fixed z-[99999] pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-2xl animate-in fade-in zoom-in-95"
-      >
-        <div className="border-b border-border/60 p-1.5">
-          <input
-            ref={searchInputRef}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onMouseDown={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              searchInputRef.current?.focus();
-            }}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setHighlightedIndex((prev) =>
-                  filtered.length > 0 ? (prev + 1) % filtered.length : 0
-                );
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setHighlightedIndex((prev) =>
-                  filtered.length > 0 ? (prev - 1 + filtered.length) % filtered.length : 0
-                );
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                if (filtered[highlightedIndex]) {
-                  selectOption(filtered[highlightedIndex].value);
-                }
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                close();
-              }
-            }}
-            placeholder={placeholder ? `Search ${placeholder.toLowerCase()}...` : "Search..."}
-            className="w-full rounded-xl border border-border/60 bg-surface-2/60 px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/60 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand/30"
-          />
-        </div>
-        <div className="overflow-y-auto p-1" style={{ maxHeight: maxListHeight }}>
-          {filtered.length === 0 ? (
-            <p className="px-2.5 py-3 text-center text-xs text-text-secondary">No results</p>
-          ) : (
-            filtered.map((opt, idx) => (
-              <button
-                key={opt.value}
-                type="button"
-                onMouseDown={(e) => {
-                  // Prevent search input from blurring before click completes
+      {/* The panel is portaled to <body>, outside any Radix Dialog's content.
+          Without its own RemoveScroll, an open modal dialog's scroll lock
+          prevents wheel/touch scrolling inside the option list. */}
+      <RemoveScroll as={Slot} allowPinchZoom>
+        <div
+          ref={panelRef}
+          data-searchable-select-panel="true"
+          style={panelStyle ?? undefined}
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="fixed z-[99999] pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-2xl animate-in fade-in zoom-in-95"
+        >
+          <div className="border-b border-border/60 p-1.5">
+            <input
+              ref={searchInputRef}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                searchInputRef.current?.focus();
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "ArrowDown") {
                   e.preventDefault();
-                }}
-                onClick={() => selectOption(opt.value)}
-                className={cn(
-                  "w-full rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer",
-                  opt.value === value
-                    ? "bg-brand/10 text-brand font-semibold"
-                    : idx === highlightedIndex
-                    ? "bg-surface-2 text-text-primary"
-                    : "text-text-primary hover:bg-surface-2"
-                )}
-              >
-                {opt.label}
-              </button>
-            ))
-          )}
+                  setHighlightedIndex((prev) =>
+                    filtered.length > 0 ? (prev + 1) % filtered.length : 0
+                  );
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setHighlightedIndex((prev) =>
+                    filtered.length > 0 ? (prev - 1 + filtered.length) % filtered.length : 0
+                  );
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (filtered[highlightedIndex]) {
+                    selectOption(filtered[highlightedIndex].value);
+                  }
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  close();
+                }
+              }}
+              placeholder={placeholder ? `Search ${placeholder.toLowerCase()}...` : "Search..."}
+              className="w-full rounded-xl border border-border/60 bg-surface-2/60 px-3 py-1.5 text-xs text-text-primary placeholder:text-text-secondary/60 focus:outline-none focus:border-brand focus:ring-1 focus:ring-brand/30"
+            />
+          </div>
+          <div className="overflow-y-auto overscroll-contain p-1" style={{ maxHeight: maxListHeight }}>
+            {filtered.length === 0 ? (
+              <p className="px-2.5 py-3 text-center text-xs text-text-secondary">No results</p>
+            ) : (
+              filtered.map((opt, idx) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onMouseDown={(e) => {
+                    // Prevent search input from blurring before click completes
+                    e.preventDefault();
+                  }}
+                  onClick={() => selectOption(opt.value)}
+                  className={cn(
+                    "w-full rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer",
+                    opt.value === value
+                      ? "bg-brand/10 text-brand font-semibold"
+                      : idx === highlightedIndex
+                      ? "bg-surface-2 text-text-primary"
+                      : "text-text-primary hover:bg-surface-2"
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))
+            )}
+          </div>
         </div>
-      </div>
+      </RemoveScroll>
     </FocusScope>
   );
 

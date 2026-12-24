@@ -15,7 +15,6 @@ yarn-error.log*
 .pnpm-debug.log*
 coverage/
 .vercel
-.agents/
 skills-lock.json
 SKILL.md
 
